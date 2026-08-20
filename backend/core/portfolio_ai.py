@@ -111,19 +111,25 @@ class PortfolioAI:
         if allocation_type == 'equal':
             # Equal allocation
             weights = [1.0/num_stocks] * num_stocks
-        
+
         elif allocation_type == 'weighted':
             # Confidence-weighted allocation
             total_confidence = sum(stock['confidence'] for stock in stocks)
-            weights = [stock['confidence'] / total_confidence for stock in stocks]
-        
+            if total_confidence <= 0:
+                weights = [1.0/num_stocks] * num_stocks  # fallback to equal
+            else:
+                weights = [stock['confidence'] / total_confidence for stock in stocks]
+
         else:  # heavy
             # Exponential weighting favoring top stocks
             confidences = [stock['confidence'] for stock in stocks]
-            exp_confidences = [conf ** 2 for conf in confidences] 
+            exp_confidences = [conf ** 2 for conf in confidences]
             total_exp = sum(exp_confidences)
-            weights = [exp / total_exp for exp in exp_confidences]
-        
+            if total_exp <= 0:
+                weights = [1.0/num_stocks] * num_stocks  # fallback to equal
+            else:
+                weights = [exp / total_exp for exp in exp_confidences]
+
         return weights
     
     def generate_portfolio(self, budget, risk_level='moderate'):
@@ -150,33 +156,40 @@ class PortfolioAI:
                 'summary': {}
             }
         
-        # Step 2: USE ALL BUY STOCKS (not just top few)
-        selected_stocks = buy_opportunities  # Use ALL instead of limiting
-        num_stocks = len(selected_stocks)
-        
-        print(f"[INFO] Splitting investment across ALL {num_stocks} BUY stocks:\n")
+        # Step 2: Select how many stocks + which allocation strategy, based on RISK LEVEL.
+        # buy_opportunities is already sorted by confidence (highest first).
+        num_stocks, allocation_type = self.calculate_risk_allocation(
+            risk_level, len(buy_opportunities)
+        )
+        selected_stocks = buy_opportunities[:num_stocks]
+
+        print(f"[INFO] Risk '{risk_level}' -> {len(selected_stocks)} stocks, "
+              f"'{allocation_type}' allocation:\n")
         for stock in selected_stocks:
             print(f"   - {stock['ticker']}: {stock['confidence']}% confidence")
-        
-        # Step 3: EQUAL ALLOCATION across all BUY stocks
-        allocation_per_stock = budget / num_stocks
-        
-        print(f"\n[INFO] Allocation: PKR {allocation_per_stock:,.2f} per stock\n")
-        
-        # Step 4: Calculate shares to buy
+
+        # Step 3: Compute per-stock weights from the risk strategy
+        #   conservative -> equal, moderate -> confidence-weighted, aggressive -> top-heavy
+        weights = self.allocate_budget(selected_stocks, budget, allocation_type)
+
+        print(f"\n[INFO] Allocation weights: "
+              f"{[f'{w:.1%}' for w in weights]}\n")
+
+        # Step 4: Calculate shares to buy per weighted allocation
         portfolio_items = []
         total_invested = 0
-        
-        for stock in selected_stocks:
+
+        for stock, weight in zip(selected_stocks, weights):
             price = stock['price']
-            
+            stock_budget = budget * weight
+
             # Calculate shares (whole shares only)
-            shares = int(allocation_per_stock / price)
-            
+            shares = int(stock_budget / price) if price > 0 else 0
+
             if shares >= 1:  # Only include if we can buy at least 1 share
                 investment = shares * price
                 total_invested += investment
-                
+
                 portfolio_items.append({
                     'ticker': stock['ticker'],
                     'price': price,
@@ -188,9 +201,9 @@ class PortfolioAI:
                     'macd': stock['macd'],
                     'signals': stock['signals']
                 })
-                
+
                 print(f"   [OK] {stock['ticker']}: {shares} shares @ PKR {price:.2f} = PKR {investment:,.2f}")
-        
+
         # Recalculate percent
         for item in portfolio_items:
             item['allocation_percent'] = (item['investment'] / budget) * 100 if budget > 0 else 0
@@ -202,7 +215,7 @@ class PortfolioAI:
             'num_stocks': len(portfolio_items),
             'percent_invested': (total_invested / budget) * 100 if budget > 0 else 0,
             'risk_level': risk_level,
-            'allocation_strategy': 'equal_across_all_buy_signals'
+            'allocation_strategy': allocation_type
         }
         
         print(f"\n{'='*60}")
@@ -214,7 +227,7 @@ class PortfolioAI:
         
         return {
             'success': True,
-            'message': f'Successfully generated portfolio with {len(portfolio_items)} stocks (ALL BUY signals)',
+            'message': f'Successfully generated a {risk_level} portfolio with {len(portfolio_items)} stocks',
             'stocks': portfolio_items,
             'summary': summary
         }
