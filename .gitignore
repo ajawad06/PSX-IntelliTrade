@@ -16,3 +16,12 @@ Thumbs.db
 
 # Logs
 *.log
+
+# AI assistant / editor tooling (local state, not app code)
+.claude/
+.agent/
+.agents/
+.codex/
+.cursor/
+.gemini/
+.impeccable/

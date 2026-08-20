@@ -301,9 +301,13 @@ function displayAnalysis(data) {
   const signalDiv = document.getElementById("tradingSignal");
   const decision = data.analysis.decision;
   signalDiv.className = `trading-signal signal-${decision.toLowerCase()}`;
-  signalDiv.textContent = `${
-    decision === "BUY" ? "🟢" : decision === "SELL" ? "🔴" : "⏸️"
-  } STRONG ${decision} SIGNAL`;
+  const signalPaths =
+    decision === "BUY"
+      ? '<path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/>'
+      : decision === "SELL"
+      ? '<path d="M3 7l6 6 4-4 8 8"/><path d="M17 17h4v-4"/>'
+      : '<path d="M5 12h14"/>';
+  signalDiv.innerHTML = `<svg class="trading-signal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${signalPaths}</svg><span>STRONG ${decision} SIGNAL</span>`;
 
   // Metrics
   document.getElementById(
@@ -419,7 +423,7 @@ function displayStockNews(ticker, newsData) {
 
         newsItem.innerHTML = `
                     <div class="news-title">${cleanTitle}</div>
-                   <div class="news-published">📅 ${item.published}</div>
+                   <div class="news-published"><svg class="news-date-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9h18M8 2.5v4M16 2.5v4"/></svg>${item.published}</div>
                     <div class="news-summary">${cleanSummary.substring(
                       0,
                       300
@@ -826,7 +830,7 @@ async function scanMarket() {
   showElement("scanProgress");
   hideElement("scanResults");
 
-  document.getElementById("progressFill").style.width = "0%";
+  document.getElementById("progressFill").style.transform = "scaleX(0)";
   document.getElementById("progressText").textContent = "Scanning market...";
 
   try {
@@ -834,7 +838,7 @@ async function scanMarket() {
     let progress = 0;
     const progressInterval = setInterval(() => {
       progress += 5;
-      document.getElementById("progressFill").style.width = `${progress}%`;
+      document.getElementById("progressFill").style.transform = `scaleX(${progress / 100})`;
       if (progress >= 95) {
         clearInterval(progressInterval);
       }
@@ -843,7 +847,7 @@ async function scanMarket() {
     const data = await apiCall(`/market-scan?type=${state.currentFilter}`);
 
     clearInterval(progressInterval);
-    document.getElementById("progressFill").style.width = "100%";
+    document.getElementById("progressFill").style.transform = "scaleX(1)";
 
     if (data.success) {
       displayScanResults(data.results);
